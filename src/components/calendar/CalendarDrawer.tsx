@@ -17,13 +17,15 @@ interface CalendarDrawerProps {
 export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
   const [visibleMonth, setVisibleMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  const [availabilityMap, setAvailabilityMap] = useState<
-    Record<string, AvailabilityBlock>
-  >({});
-  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
-    "loading",
-  );
+  // The last answer and the month it belongs to; a null map means it failed.
+  const [result, setResult] = useState<{
+    month: Date;
+    map: Record<string, AvailabilityBlock> | null;
+  } | null>(null);
   const [chatOpen, setChatOpen] = useState(false);
+
+  const isLoading = result?.month !== visibleMonth;
+  const availabilityMap = isLoading ? null : result.map;
 
   /* ---------------- CALENDAR LIFECYCLE ---------------- */
   useEffect(() => {
@@ -54,7 +56,6 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
 
     // Ignore a slow reply for a month the visitor has already left.
     let stale = false;
-    setLoadState("loading");
 
     fetch("/api/calendar/sync", {
       method: "POST",
@@ -71,11 +72,10 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
         Object.entries(data.availabilityMap).forEach(([k, v]) => {
           normalized[toOwnerDateKey(k)] = v as AvailabilityBlock;
         });
-        setAvailabilityMap(normalized);
-        setLoadState("ready");
+        setResult({ month: visibleMonth, map: normalized });
       })
       .catch(() => {
-        if (!stale) setLoadState("error");
+        if (!stale) setResult({ month: visibleMonth, map: null });
       });
 
     return () => {
@@ -130,7 +130,7 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
           />
 
           {/* Without data every day would look free, so show no days at all. */}
-          {loadState === "ready" ? (
+          {availabilityMap ? (
             <CalendarGrid
               visibleMonth={visibleMonth}
               selectedDate={selectedDate}
@@ -139,13 +139,13 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
             />
           ) : (
             <p role="status" className="p-4 text-sm text-zinc-400">
-              {loadState === "loading"
+              {isLoading
                 ? "Loading availability…"
                 : "The calendar can't be loaded right now. Please try again later."}
             </p>
           )}
 
-          {loadState === "ready" && selectedDate && (
+          {availabilityMap && selectedDate && (
             <DateActionPanel
               date={selectedDate}
               onAskAI={() => handleAskAI(selectedDate)}
@@ -154,7 +154,7 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
             />
           )}
 
-          {loadState === "ready" && (
+          {availabilityMap && (
             <DayContextPanel
               date={selectedDate}
               availability={
