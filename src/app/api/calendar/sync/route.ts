@@ -1,31 +1,30 @@
 import { NextResponse } from "next/server";
-import { fetchCalendarEvents } from "@/domain/calendar/googleCalendarService";
-import { normalizeCalendarEvents } from "@/domain/calendar/normalizeEvents";
-import { startOfMonth, endOfMonth } from "date-fns";
-import { setCachedAvailabilityMap } from "@/domain/calendar/cache";
+import { startOfMonth, endOfMonth, isValid } from "date-fns";
+import { getAvailability } from "@/domain/calendar/availabilityService";
 
 export async function POST(req: Request) {
+  const body = await req.json().catch(() => ({}));
+  const month = body?.month ? new Date(body.month) : new Date();
+
+  if (!isValid(month)) {
+    return NextResponse.json({ error: "Invalid month" }, { status: 400 });
+  }
+
   try {
-    const body = await req.json().catch(() => ({}));
-    const month = body?.month ? new Date(body.month) : new Date();
-
-    const events = await fetchCalendarEvents(
-      startOfMonth(month).toISOString(),
-      endOfMonth(month).toISOString(),
+    const availabilityMap = await getAvailability(
+      startOfMonth(month),
+      endOfMonth(month),
     );
-
-    const availabilityMap = normalizeCalendarEvents(events);
-
-    setCachedAvailabilityMap(availabilityMap);
-
-    return NextResponse.json({
-      availabilityMap,
-    });
+    return NextResponse.json({ availabilityMap });
   } catch (err) {
-    console.error("Calendar sync failed:", err);
+    // Message only: Google's error object can carry credentials.
+    console.error(
+      "Calendar sync failed:",
+      err instanceof Error ? err.message : "unknown error",
+    );
     return NextResponse.json(
       { error: "Calendar sync failed" },
-      { status: 500 },
+      { status: 502 },
     );
   }
 }

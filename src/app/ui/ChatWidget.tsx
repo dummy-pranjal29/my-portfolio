@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import type { AvailabilityBlock } from "@/domain/calendar/availability";
 
 /* ---------------- TYPES ---------------- */
 
@@ -14,7 +13,6 @@ type ChatOpenDetail = {
   source?: "home" | "calendar";
   context?: {
     date?: string;
-    availability?: AvailabilityBlock | null;
   };
 };
 
@@ -110,28 +108,7 @@ export default function ChatWidget() {
 
   const buildPrompt = (detail?: ChatOpenDetail): string | undefined => {
     if (detail?.source === "calendar" && detail.context?.date) {
-      const { date, availability } = detail.context;
-
-      if (!availability) {
-        return `
-You are a scheduling assistant.
-
-The user is asking about availability on ${date}.
-There are no calendar events on this date.
-
-Explain clearly that the day appears fully available.
-`;
-      }
-
-      return `
-You are a scheduling assistant.
-
-The user is asking about availability on ${date}.
-Calendar data:
-${JSON.stringify(availability, null, 2)}
-
-Explain availability clearly and concisely.
-`;
+      return `Is Pranjal available on ${detail.context.date}?`;
     }
 
     return undefined;

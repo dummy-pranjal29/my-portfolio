@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 
 export async function GET() {
+  // Setup tool for the owner's own machine; never reachable on the live site.
+  if (process.env.NODE_ENV === "production") {
+    return new NextResponse(null, { status: 404 });
+  }
+
   const params = new URLSearchParams({
     client_id: process.env.GOOGLE_CLIENT_ID!,
     redirect_uri: process.env.GOOGLE_REDIRECT_URI!,
@@ -10,10 +15,7 @@ export async function GET() {
     prompt: "consent select_account",
     include_granted_scopes: "false",
 
-    scope: [
-      "https://www.googleapis.com/auth/calendar",
-      "https://www.googleapis.com/auth/gmail.send",
-    ].join(" "),
+    scope: "https://www.googleapis.com/auth/calendar.events.readonly",
   });
 
   return NextResponse.redirect(

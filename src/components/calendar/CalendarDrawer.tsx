@@ -5,6 +5,7 @@ import { useEffect, useState } from "react";
 import { MonthNavigator } from "./MonthNavigator";
 import { CalendarGrid } from "./CalendarGrid";
 import { AvailabilityBlock } from "@/domain/calendar/availability";
+import { toOwnerDateKey } from "@/domain/calendar/ownerTime";
 import { DayContextPanel } from "./DayContextPanel";
 import { DateActionPanel } from "./DateActionPanel";
 
@@ -19,6 +20,9 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
   const [availabilityMap, setAvailabilityMap] = useState<
     Record<string, AvailabilityBlock>
   >({});
+  const [loadState, setLoadState] = useState<"loading" | "ready" | "error">(
+    "loading",
+  );
   const [chatOpen, setChatOpen] = useState(false);
 
   /* ---------------- CALENDAR LIFECYCLE ---------------- */
@@ -48,31 +52,44 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
   useEffect(() => {
     if (!open) return;
 
+    // Ignore a slow reply for a month the visitor has already left.
+    let stale = false;
+    setLoadState("loading");
+
     fetch("/api/calendar/sync", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ month: visibleMonth.toISOString() }),
     })
-      .then((res) => res.json())
+      .then((res) => {
+        if (!res.ok) throw new Error("Calendar request failed");
+        return res.json();
+      })
       .then((data) => {
-        if (!data?.availabilityMap) return;
+        if (stale) return;
         const normalized: Record<string, AvailabilityBlock> = {};
         Object.entries(data.availabilityMap).forEach(([k, v]) => {
-          normalized[k.slice(0, 10)] = v as AvailabilityBlock;
+          normalized[toOwnerDateKey(k)] = v as AvailabilityBlock;
         });
         setAvailabilityMap(normalized);
+        setLoadState("ready");
+      })
+      .catch(() => {
+        if (!stale) setLoadState("error");
       });
+
+    return () => {
+      stale = true;
+    };
   }, [open, visibleMonth]);
 
   /* ---------------- ASK AI ---------------- */
   const handleAskAI = (date: string) => {
-    const availability = availabilityMap[date] ?? null;
-
     window.dispatchEvent(
       new CustomEvent("open-chat", {
         detail: {
           source: "calendar",
-          context: { date, availability },
+          context: { date },
         },
       }),
     );
@@ -112,14 +129,23 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
             onChange={setVisibleMonth}
           />
 
-          <CalendarGrid
-            visibleMonth={visibleMonth}
-            selectedDate={selectedDate}
-            availabilityMap={availabilityMap}
-            onSelectDate={setSelectedDate}
-          />
+          {/* Without data every day would look free, so show no days at all. */}
+          {loadState === "ready" ? (
+            <CalendarGrid
+              visibleMonth={visibleMonth}
+              selectedDate={selectedDate}
+              availabilityMap={availabilityMap}
+              onSelectDate={setSelectedDate}
+            />
+          ) : (
+            <p role="status" className="p-4 text-sm text-zinc-400">
+              {loadState === "loading"
+                ? "Loading availability…"
+                : "The calendar can't be loaded right now. Please try again later."}
+            </p>
+          )}
 
-          {selectedDate && (
+          {loadState === "ready" && selectedDate && (
             <DateActionPanel
               date={selectedDate}
               onAskAI={() => handleAskAI(selectedDate)}
@@ -128,12 +154,14 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
             />
           )}
 
-          <DayContextPanel
-            date={selectedDate}
-            availability={
-              selectedDate ? availabilityMap[selectedDate] : undefined
-            }
-          />
+          {loadState === "ready" && (
+            <DayContextPanel
+              date={selectedDate}
+              availability={
+                selectedDate ? availabilityMap[selectedDate] : undefined
+              }
+            />
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>
