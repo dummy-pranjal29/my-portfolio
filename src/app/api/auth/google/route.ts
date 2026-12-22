@@ -15,7 +15,8 @@ export async function GET() {
     prompt: "consent select_account",
     include_granted_scopes: "false",
 
-    scope: "https://www.googleapis.com/auth/calendar.events.readonly",
+    // Read busy times, and later add or change events from the private app.
+    scope: "https://www.googleapis.com/auth/calendar.events",
   });
 
   return NextResponse.redirect(
