@@ -4,19 +4,16 @@ import { SYSTEM_PROMPT } from "@/lib/ai/systemPrompt";
 import { PROFILE_DATA } from "@/data/profile";
 import { buildCalendarContext } from "@/domain/calendar/calendarContext";
 import { getAvailability } from "@/domain/calendar/availabilityService";
-import { startOfOwnerDay, toOwnerDateKey } from "@/domain/calendar/ownerTime";
-
-const CALENDAR_DAYS = 60;
+import { getPublicWindow } from "@/domain/calendar/publicWindow";
 
 /** The chat reads the calendar itself, so it never depends on the calendar UI. */
 async function loadCalendarContext(): Promise<string> {
   const now = new Date();
-  const start = startOfOwnerDay(toOwnerDateKey(now));
-  const end = new Date(start.getTime() + CALENDAR_DAYS * 24 * 60 * 60 * 1000);
+  const { start, end, days } = getPublicWindow(now);
 
   try {
     const map = await getAvailability(start, end);
-    return buildCalendarContext(map, start, CALENDAR_DAYS, now);
+    return buildCalendarContext(map, start, days, now);
   } catch (err) {
     console.error(
       "Calendar unavailable for chat:",

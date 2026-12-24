@@ -9,6 +9,12 @@ import { toOwnerDateKey } from "@/domain/calendar/ownerTime";
 import { DayContextPanel } from "./DayContextPanel";
 import { DateActionPanel } from "./DateActionPanel";
 
+interface PublicCalendar {
+  availabilityMap: Record<string, AvailabilityBlock>;
+  firstDay: string;
+  lastDay: string;
+}
+
 interface CalendarDrawerProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -17,15 +23,12 @@ interface CalendarDrawerProps {
 export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
   const [visibleMonth, setVisibleMonth] = useState(new Date());
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
-  // The last answer and the month it belongs to; a null map means it failed.
-  const [result, setResult] = useState<{
-    month: Date;
-    map: Record<string, AvailabilityBlock> | null;
-  } | null>(null);
+  const [calendar, setCalendar] = useState<PublicCalendar | "error" | null>(
+    null,
+  );
   const [chatOpen, setChatOpen] = useState(false);
 
-  const isLoading = result?.month !== visibleMonth;
-  const availabilityMap = isLoading ? null : result.map;
+  const loaded = calendar === "error" ? null : calendar;
 
   /* ---------------- CALENDAR LIFECYCLE ---------------- */
   useEffect(() => {
@@ -54,14 +57,10 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
   useEffect(() => {
     if (!open) return;
 
-    // Ignore a slow reply for a month the visitor has already left.
+    // Ignore a reply that arrives after the drawer has closed.
     let stale = false;
 
-    fetch("/api/calendar/sync", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ month: visibleMonth.toISOString() }),
-    })
+    fetch("/api/calendar/sync", { method: "POST" })
       .then((res) => {
         if (!res.ok) throw new Error("Calendar request failed");
         return res.json();
@@ -72,16 +71,20 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
         Object.entries(data.availabilityMap).forEach(([k, v]) => {
           normalized[toOwnerDateKey(k)] = v as AvailabilityBlock;
         });
-        setResult({ month: visibleMonth, map: normalized });
+        setCalendar({
+          availabilityMap: normalized,
+          firstDay: data.firstDay,
+          lastDay: data.lastDay,
+        });
       })
       .catch(() => {
-        if (!stale) setResult({ month: visibleMonth, map: null });
+        if (!stale) setCalendar("error");
       });
 
     return () => {
       stale = true;
     };
-  }, [open, visibleMonth]);
+  }, [open]);
 
   /* ---------------- ASK AI ---------------- */
   const handleAskAI = (date: string) => {
@@ -130,22 +133,24 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
           />
 
           {/* Without data every day would look free, so show no days at all. */}
-          {availabilityMap ? (
+          {loaded ? (
             <CalendarGrid
               visibleMonth={visibleMonth}
               selectedDate={selectedDate}
-              availabilityMap={availabilityMap}
+              availabilityMap={loaded.availabilityMap}
+              firstDay={loaded.firstDay}
+              lastDay={loaded.lastDay}
               onSelectDate={setSelectedDate}
             />
           ) : (
             <p role="status" className="p-4 text-sm text-zinc-400">
-              {isLoading
+              {calendar === null
                 ? "Loading availability…"
                 : "The calendar can't be loaded right now. Please try again later."}
             </p>
           )}
 
-          {availabilityMap && selectedDate && (
+          {loaded && selectedDate && (
             <DateActionPanel
               date={selectedDate}
               onAskAI={() => handleAskAI(selectedDate)}
@@ -154,11 +159,11 @@ export function CalendarDrawer({ open, onOpenChange }: CalendarDrawerProps) {
             />
           )}
 
-          {availabilityMap && (
+          {loaded && (
             <DayContextPanel
               date={selectedDate}
               availability={
-                selectedDate ? availabilityMap[selectedDate] : undefined
+                selectedDate ? loaded.availabilityMap[selectedDate] : undefined
               }
             />
           )}

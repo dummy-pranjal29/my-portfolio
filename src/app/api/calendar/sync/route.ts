@@ -1,21 +1,14 @@
 import { NextResponse } from "next/server";
-import { startOfMonth, endOfMonth, isValid } from "date-fns";
 import { getAvailability } from "@/domain/calendar/availabilityService";
+import { getPublicWindow } from "@/domain/calendar/publicWindow";
 
-export async function POST(req: Request) {
-  const body = await req.json().catch(() => ({}));
-  const month = body?.month ? new Date(body.month) : new Date();
-
-  if (!isValid(month)) {
-    return NextResponse.json({ error: "Invalid month" }, { status: 400 });
-  }
+/** Takes no dates from the caller, so nobody can ask for other months. */
+export async function POST() {
+  const { start, end, firstDay, lastDay } = getPublicWindow(new Date());
 
   try {
-    const availabilityMap = await getAvailability(
-      startOfMonth(month),
-      endOfMonth(month),
-    );
-    return NextResponse.json({ availabilityMap });
+    const availabilityMap = await getAvailability(start, end);
+    return NextResponse.json({ availabilityMap, firstDay, lastDay });
   } catch (err) {
     // Message only: Google's error object can carry credentials.
     console.error(

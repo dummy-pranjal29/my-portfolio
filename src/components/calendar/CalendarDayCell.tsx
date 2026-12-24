@@ -14,6 +14,8 @@ interface CalendarDayCellProps {
   isToday: boolean;
   isSelected: boolean;
   availability?: AvailabilityBlock;
+  /** False for days whose availability is not public. */
+  isShared: boolean;
   onSelect: (date: string) => void;
 }
 
@@ -24,9 +26,23 @@ export function CalendarDayCell({
   isToday,
   isSelected,
   availability,
+  isShared,
   onSelect,
 }: CalendarDayCellProps) {
   const isUnavailable = availability?.status === AvailabilityStatus.Unavailable;
+
+  // No dot here: a green one would claim the day is free.
+  if (!isShared) {
+    return (
+      <div
+        aria-disabled="true"
+        title="Availability not shown for this date"
+        className="h-10 w-full flex items-center justify-center text-sm font-mono text-zinc-700"
+      >
+        {format(date, "d")}
+      </div>
+    );
+  }
 
   return (
     <div

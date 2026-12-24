@@ -17,6 +17,8 @@ interface CalendarGridProps {
   visibleMonth: Date;
   selectedDate: string | null;
   availabilityMap: Record<string, AvailabilityBlock>;
+  firstDay: string;
+  lastDay: string;
   onSelectDate: (date: string) => void;
 }
 
@@ -24,14 +26,14 @@ export function CalendarGrid({
   visibleMonth,
   selectedDate,
   availabilityMap,
+  firstDay,
+  lastDay,
   onSelectDate,
 }: CalendarGridProps) {
   const start = startOfWeek(startOfMonth(visibleMonth));
   const end = endOfWeek(endOfMonth(visibleMonth));
 
   const days = eachDayOfInterval({ start, end });
-
-  console.log("availabilityMap", availabilityMap);
 
   return (
     <div className="px-4">
@@ -57,6 +59,7 @@ export function CalendarGrid({
               isToday={isToday(day)}
               isSelected={selectedDate === dateKey}
               availability={availability}
+              isShared={dateKey >= firstDay && dateKey <= lastDay}
               onSelect={onSelectDate}
             />
           );
